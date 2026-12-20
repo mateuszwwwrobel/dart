@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#111418">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dart">
+<title>Dart</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <section id="view-home" class="view"></section>
+  <section id="view-game" class="view hidden"></section>
+  <section id="view-players" class="view hidden"></section>
+  <section id="view-stats" class="view hidden"></section>
+  <section id="view-settings" class="view hidden"></section>
+</main>
+<nav id="tabs">
+  <button data-view="home" class="on"><span>🎯</span>Gra</button>
+  <button data-view="players"><span>👥</span>Gracze</button>
+  <button data-view="stats"><span>📊</span>Statystyki</button>
+  <button data-view="settings"><span>⚙️</span>Ustawienia</button>
+</nav>
+<div id="modal" class="modal hidden"><div class="modal-box" id="modal-box"></div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>
