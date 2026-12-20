@@ -1,6 +1,6 @@
 'use strict';
 /* Dart – licznik wyników (PWA). Dane w localStorage tego telefonu. */
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.2.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,7 +11,7 @@ const fx = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toFixed(d);
 const DB_KEY = 'dart.v1';
 const defaultDb = () => ({
   version: 1, players: [], matches: [], current: null,
-  settings: { tts: true, continuous: false },
+  settings: { tts: true },
   lastSetup: { start: 501, setsToWin: 1, legsToWin: 3, doubleOut: true, players: [] },
 });
 let db;
@@ -145,11 +145,27 @@ function commit(m, t) {
   render();
   const name = pName(m.players[t.p]);
   if (t.raw === 180 && !t.bust) buzz([80, 60, 80, 60, 250]);
-  if (t.bust) speak(`Przerzut. Zostaje ${remaining(m, leg, t.p)}`);
-  else if (res === 'match') speak(`Mecz wygrywa ${name}!`);
-  else if (res === 'set') speak(`${name} wygrywa seta`);
-  else if (res === 'leg') speak(`${name} wygrywa lega`);
-  else speak(`${t.raw}. Zostaje ${remaining(m, leg, t.p)}`);
+  // Po rzucie: sama suma (albo fura / wygrany leg). Potem zapowiedź dla następnego gracza, gdy ma 170 lub mniej.
+  const say = [];
+  if (t.bust) say.push('Fura.');
+  else if (res === 'match') say.push(`Mecz wygrywa ${name}!`);
+  else if (res === 'set') say.push(`${name} wygrywa seta.`);
+  else if (res === 'leg') say.push(`${name} wygrywa lega.`);
+  else say.push(t.raw === 0 ? 'Zero.' : `${t.raw}.`);
+  if (!m.finished) {
+    const np = activePlayer(m), nr = remaining(m, curLeg(m), np);
+    if (nr <= 170) say.push(`Pozostało ${nr}, ${pName(m.players[np])}.`);
+  }
+  speak(say.join(' '));
+}
+
+// NO SCORE = fura (za dużo punktów). Dostępne, gdy graczowi zostało mniej niż 180.
+function noScore() {
+  const m = db.current; if (!m || m.finished) return;
+  const p = activePlayer(m);
+  if (remaining(m, curLeg(m), p) >= 180) return;
+  inputBuf = '';
+  commit(m, { p, score: 0, raw: 0, bust: 1, darts: 3 });
 }
 
 function undo() {
@@ -224,92 +240,13 @@ function quickScores(pid) {
   return top.sort((a, b) => a - b);
 }
 
-/* ================= MOWA ================= */
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, listening = false, wantListen = false, speaking = false, plVoice = null, lastHeard = '';
-
-const NUM_WORDS = {
-  zero: 0, jeden: 1, jedna: 1, jedno: 1, dwa: 2, dwie: 2, trzy: 3, cztery: 4, piec: 5, szesc: 6, siedem: 7, osiem: 8,
-  dziewiec: 9, dziesiec: 10, jedenascie: 11, dwanascie: 12, trzynascie: 13, czternascie: 14, pietnascie: 15,
-  szesnascie: 16, siedemnascie: 17, osiemnascie: 18, dziewietnascie: 19, dwadziescia: 20, trzydziesci: 30,
-  czterdziesci: 40, piecdziesiat: 50, szescdziesiat: 60, siedemdziesiat: 70, osiemdziesiat: 80,
-  dziewiecdziesiat: 90, sto: 100,
-};
-const norm = s => s.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-// Zamienia wypowiedź na wynik lub komendę. "sto czterdzieści" / "140" / "100 40" -> 140
-function parseSpeech(raw) {
-  const t = norm(raw).replace(/[^a-z0-9 ]/g, ' ');
-  const has = re => re.test(' ' + t + ' ');
-  if (has(/ (cofnij|cofaj|cofnac|wstecz|pomylka|blad) /)) return { cmd: 'undo' };
-  if (has(/ (stop|koniec|wylacz) /)) return { cmd: 'stop' };
-  if (has(/ (nic|pudlo|pudla|przerzut|bust|fura|zero) /)) return { score: 0 };
-  if (has(/ (maks|max|maksimum|maksymalnie|maxa|maksa) /)) return { score: 180 };
-  let total = 0, found = false;
-  for (const w of t.split(/\s+/)) {
-    if (/^\d+$/.test(w)) { total += +w; found = true; }
-    else if (w in NUM_WORDS) { total += NUM_WORDS[w]; found = true; }
-  }
-  return found ? { score: total } : null;
-}
-
-function handleVoice(alts) {
-  lastHeard = alts[0] || '';
-  let r = null;
-  for (const a of alts) { r = parseSpeech(a); if (r) break; }
-  const heard = $('#heard'); if (heard) heard.textContent = `🎤 „${lastHeard}”`;
-  if (view !== 'game') { toast(`Usłyszałem: „${lastHeard}” → ${r ? (r.cmd || r.score) : '?'}`); return; }
-  if (!r) { toast(`Nie zrozumiałem: „${lastHeard}”`); return; }
-  if (r.cmd === 'undo') return undo();
-  if (r.cmd === 'stop') { stopListen(); toast('Nasłuch wyłączony'); return; }
-  if (pendingDarts) {
-    if (r.score >= pendingDarts.min && r.score <= 3) resolveDarts(r.score);
-    else toast('Powiedz: jedna, dwie albo trzy');
-    return;
-  }
-  submitScore(r.score);
-}
-
-function startListen() {
-  if (!SR || listening) return;
-  rec = new SR();
-  rec.lang = 'pl-PL'; rec.continuous = false; rec.interimResults = false; rec.maxAlternatives = 5;
-  rec.onstart = () => { listening = true; updMic(); };
-  rec.onresult = e => handleVoice(Array.from(e.results[0]).map(a => a.transcript.trim()));
-  rec.onerror = e => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { wantListen = false; toast('Brak dostępu do mikrofonu – zezwól w ustawieniach'); }
-    else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Mowa: ' + e.error);
-  };
-  rec.onend = () => {
-    listening = false;
-    if (!db.settings.continuous) wantListen = false;
-    updMic();
-    if (wantListen && !speaking) setTimeout(resumeListen, 250);
-  };
-  try { rec.start(); } catch (e) { listening = false; }
-}
-function resumeListen() { if (wantListen && db.settings.continuous && !listening && !speaking && view === 'game') startListen(); }
-function stopListen() { wantListen = false; if (rec) try { rec.abort(); } catch (e) {} listening = false; updMic(); }
-function micToggle() {
-  if (!SR) { toast('Ta przeglądarka nie obsługuje rozpoznawania mowy'); return; }
-  if (listening || wantListen) return stopListen();
-  wantListen = true; startListen();
-}
-function updMic() {
-  const b = $('#mic'); if (!b) return;
-  b.classList.toggle('live', listening || (wantListen && db.settings.continuous));
-  b.classList.toggle('off', !SR);
-}
-
+/* ================= LEKTOR ================= */
+let plVoice = null;
 function pickVoice() { if (window.speechSynthesis) plVoice = speechSynthesis.getVoices().find(v => /^pl/i.test(v.lang)) || null; }
 function speak(text) {
-  if (!db.settings.tts || !window.speechSynthesis) return;
-  speaking = true;
+  if (!db.settings.tts || !window.speechSynthesis || !text) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'pl-PL'; if (plVoice) u.voice = plVoice; u.rate = 1.05;
-  let tm;
-  const done = () => { if (!speaking) return; speaking = false; clearTimeout(tm); setTimeout(resumeListen, 200); };
-  u.onend = done; u.onerror = done;
-  tm = setTimeout(done, 1500 + text.length * 110); // zabezpieczenie, gdy onend nie przyjdzie
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
@@ -345,7 +282,7 @@ function show(v) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   document.body.classList.toggle('in-game', v === 'game');
   $('#tabs').classList.toggle('hidden', v === 'game');
-  if (v === 'game') wake(true); else { wake(false); stopListen(); }
+  if (v === 'game') wake(true); else wake(false);
   render();
   window.scrollTo(0, 0);
 }
@@ -400,13 +337,13 @@ function renderGame() {
   const target = m.setsToWin > 1 ? `do ${m.setsToWin} setów, ${m.legsToWin} legów` : `do ${m.legsToWin} legów`;
   const cards = m.players.map((pid, i) => {
     const rem = remaining(m, leg, i), ts = leg.turns.filter(t => t.p === i), last = ts[ts.length - 1];
-    const ms = matchStats(m, i), route = i === act && m.doubleOut ? checkoutRoute(rem) : null;
+    const ms = matchStats(m, i), route = m.doubleOut && !m.finished ? checkoutRoute(rem) : null;
     const dl = ts.reduce((a, t) => a + t.darts, 0);
     return `<div class="pc ${i === act ? 'act' : ''}">
       <div class="pn">${esc(pName(pid))}${leg.starter === i ? '<i class="st" title="zaczynał lega"></i>' : ''}</div>
       <div class="rem">${rem}</div>
       <div class="meta">${m.setsToWin > 1 ? `Sety ${setsWon(m, i)} · ` : ''}Legi ${legsWonInSet(m, leg.set, i)} · ⌀ ${fx(ms.avg)}</div>
-      <div class="meta">${last ? (last.bust ? `przerzut (${last.raw})` : `ostatnio ${last.raw}`) : '—'} · lotki ${dl}</div>
+      <div class="meta">${last ? (last.bust ? (last.raw ? `fura (${last.raw})` : 'fura') : `ostatnio ${last.raw}`) : '—'} · lotki ${dl}</div>
       ${route ? `<div class="co">${route.join(' · ')}</div>` : ''}
     </div>`;
   }).join('');
@@ -424,13 +361,13 @@ function renderGame() {
       <button class="btn ghost" data-a="close">Koniec</button></div></div>`;
   } else {
     const q = quickScores(m.players[act]);
+    const canBust = remaining(m, leg, act) < 180;
     bottom = `
       <div class="inrow">
-        <button class="iconbtn" data-a="undo" title="Cofnij">↶</button>
+        <button class="iconbtn" data-a="undo" title="Cofnij ostatni rzut">↶</button>
         <div id="disp" class="disp"></div>
-        <button id="mic" class="mic" data-a="mic" title="Powiedz wynik">🎤</button>
+        <button class="noscore" data-a="noscore" ${canBust ? '' : 'disabled'}>NO<br>SCORE</button>
       </div>
-      <div id="heard" class="heard">${lastHeard ? `🎤 „${esc(lastHeard)}”` : ''}</div>
       <div class="quick">${q.map(v => `<button data-a="q" data-v="${v}">${v}</button>`).join('')}</div>
       <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-a="k" data-k="${k}">${k}</button>`).join('')}
         <button class="del" data-a="k" data-k="del">⌫</button><button data-a="k" data-k="0">0</button><button class="ok" data-a="k" data-k="ok">OK</button></div>`;
@@ -439,12 +376,20 @@ function renderGame() {
     <div class="gtop"><button data-a="leave">‹</button><div class="t">${m.start}${m.doubleOut ? ' DO' : ''} · ${fmt} · <small>${target}</small></div><button data-a="gmenu">⋯</button></div>
     <div class="players ${n === 1 ? 'one' : ''} ${n > 2 ? 'many' : ''}">${cards}</div>
     ${bottom}</div>`;
-  updDisp(); updMic();
+  updDisp();
 }
+// Podgląd przed zatwierdzeniem: ile zostanie po wpisanej sumie
 function updDisp() {
-  const d = $('#disp'); if (!d) return;
-  d.innerHTML = inputBuf === '' ? '<span class="ph">wpisz lub powiedz wynik</span>' : inputBuf;
-  d.classList.toggle('bad', inputBuf !== '' && !POSSIBLE.has(+inputBuf));
+  const d = $('#disp'), m = db.current; if (!d || !m || m.finished) return;
+  if (inputBuf === '') { d.className = 'disp'; d.innerHTML = '<span class="ph">wpisz wynik</span>'; return; }
+  const s = +inputBuf, left = remaining(m, curLeg(m), activePlayer(m)) - s;
+  let info, cls = '';
+  if (!POSSIBLE.has(s)) { info = 'niemożliwa suma'; cls = 'bad'; }
+  else if (left < 0 || (m.doubleOut && left === 1) || (left === 0 && minDarts(s, m.doubleOut) === null)) { info = 'FURA'; cls = 'bust'; }
+  else if (left === 0) { info = 'KONIEC LEGA'; cls = 'win'; }
+  else info = `zostanie ${left}`;
+  d.className = 'disp ' + cls;
+  d.innerHTML = `<b>${s}</b><span>${info}</span>`;
 }
 function padKey(k) {
   if (k === 'del') inputBuf = inputBuf.slice(0, -1);
@@ -525,11 +470,7 @@ function renderSettings() {
   const s = db.settings;
   $('#view-settings').innerHTML = `<h1>Ustawienia</h1>
     <h2>Głos</h2>
-    <label class="opt"><span>Odczytuj wyniki na głos<span class="desc">np. „140. Zostaje 361”</span></span><input type="checkbox" data-a="set-tts" ${s.tts ? 'checked' : ''}></label>
-    <label class="opt"><span>Ciągły nasłuch<span class="desc">mikrofon włącza się sam po każdym wyniku – mówisz i grasz bez dotykania</span></span><input type="checkbox" data-a="set-cont" ${s.continuous ? 'checked' : ''}></label>
-    <div class="note">${SR ? '✅ Rozpoznawanie mowy dostępne.' : '❌ Ta przeglądarka nie obsługuje rozpoznawania mowy.'}<br>
-      Mów samą sumę: „sto czterdzieści”, „sześćdziesiąt”, „zero”. Komendy: „cofnij”, „stop”. „Maks” = 180.</div>
-    <div class="row" style="margin-top:10px"><button class="btn" data-a="mictest" ${SR ? '' : 'disabled'}>🎤 Testuj mikrofon</button></div>
+    <label class="opt"><span>Lektor<span class="desc">odczytuje rzuconą sumę, a gdy następnemu graczowi zostało 170 lub mniej: „Pozostało 124, Mateusz”</span></span><input type="checkbox" data-a="set-tts" ${s.tts ? 'checked' : ''}></label>
     <h2>Dane</h2>
     <div class="row"><button class="btn" data-a="export">⬇ Eksportuj kopię</button><button class="btn" data-a="import">⬆ Importuj</button></div>
     <input type="file" id="importFile" accept=".json,application/json" class="hidden">
@@ -577,7 +518,7 @@ document.addEventListener('click', e => {
     case 'k': padKey(d.k); break;
     case 'q': inputBuf = ''; submitScore(+d.v); break;
     case 'undo': undo(); break;
-    case 'mic': micToggle(); break;
+    case 'noscore': noScore(); break;
     case 'leave': show('home'); break;
     case 'gmenu': gameMenu(); break;
     case 'end-save': endGame(true); break;
@@ -599,7 +540,6 @@ document.addEventListener('click', e => {
       }
       break;
     }
-    case 'mictest': wantListen = false; startListen(); toast('Mów teraz…'); break;
     case 'export': exportData(); break;
     case 'import': $('#importFile').click(); break;
     case 'wipe':
@@ -611,7 +551,6 @@ document.addEventListener('change', e => {
   const a = e.target.dataset.a;
   if (a === 'dout') { db.lastSetup.doubleOut = e.target.checked; save(); }
   else if (a === 'set-tts') { db.settings.tts = e.target.checked; save(); }
-  else if (a === 'set-cont') { db.settings.continuous = e.target.checked; save(); }
   else if (e.target.id === 'importFile' && e.target.files[0]) importData(e.target.files[0]);
 });
 document.addEventListener('submit', e => {
@@ -631,6 +570,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Backspace') padKey('del');
   else if (e.key === 'Enter') padKey('ok');
   else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) undo();
+  else if (e.key === 'n') noScore();
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && !pendingDarts) closeModal(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view === 'game') wake(true); });
