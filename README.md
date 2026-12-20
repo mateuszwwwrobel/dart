@@ -14,7 +14,7 @@ Aplikacja webowa do liczenia wyników w darta. Działa na iPhonie i Androidzie, 
 - Ekran nie gaśnie w trakcie gry. Kopia danych: eksport/import pliku JSON.
 
 ## Instalacja na telefonie
-Aplikacja musi być hostowana pod adresem **https** (wymagają tego mikrofon i tryb offline). Najprościej przez GitHub Pages:
+Aplikacja musi być hostowana pod adresem **https** (wymaga tego tryb offline). Najprościej przez GitHub Pages:
 
 1. Załóż repozytorium na GitHubie (np. `dart`) i wrzuć do niego zawartość tego folderu.
 2. Settings → Pages → Source: *Deploy from a branch*, gałąź `main`, folder `/ (root)`.
