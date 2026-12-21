@@ -140,3 +140,33 @@ th { color: var(--mut); font-weight: 500; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 90px); background: #000c; border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px; z-index: 40; max-width: 90%; text-align: center; font-size: 15px; }
 body.in-game .toast { bottom: auto; top: calc(var(--safe-t) + 50px); }
 .note { font-size: 13px; color: var(--mut); background: var(--card); border-radius: 12px; padding: 12px; margin-top: 10px; }
+
+/* tryby lotka-po-lotce */
+.seg.mini { margin: 0; min-width: 150px; }
+.target { text-align: center; font-size: 16px; color: var(--mut); }
+.target b { font-size: 30px; color: var(--gold); margin-left: 4px; }
+.slots { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.slot { background: var(--card); border-radius: 12px; display: flex; align-items: center; justify-content: center; min-height: 58px; font-size: 20px; font-weight: 800; border: 2px dashed var(--line); }
+.slot.hit { border: 2px solid var(--acc); color: var(--acc); }
+.slot.miss { border: 2px solid var(--line); color: var(--mut); }
+.bigpad { display: grid; gap: 8px; flex: 1; min-height: 0; }
+.bigpad.four { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.bigpad.two { grid-template-columns: 1fr 1fr; }
+.bigpad button { background: #1d3a4f; border-radius: 16px; font-size: 32px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.bigpad button small { font-size: 14px; font-weight: 600; color: var(--mut); margin-top: 4px; }
+.bigpad .miss { background: #4a1c18; color: #ffb3ab; }
+.bigpad .hitb { background: var(--acc); color: #06210f; }
+.bigpad .hitb small { color: #0d4a24; }
+.bigpad button:active { filter: brightness(1.35); }
+.strip { display: grid; grid-template-columns: repeat(21, 1fr); gap: 2px; }
+.strip span { font-size: 10px; text-align: center; padding: 3px 0; border-radius: 4px; background: var(--card); color: var(--mut); }
+.strip .ok { background: #173524; color: var(--acc); }
+.strip .now { background: var(--gold); color: #222; font-weight: 800; }
+.dgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.dcell { background: var(--card); border-radius: 8px; padding: 5px 2px; text-align: center; }
+.dcell b { display: block; font-size: 12px; }
+.dcell span { display: block; font-size: 14px; font-weight: 800; }
+.dcell i { display: block; font-size: 10px; color: var(--mut); font-style: normal; }
+.dcell.good span { color: var(--acc); }
+.dcell.mid span { color: var(--gold); }
+.dcell.bad span { color: var(--red); }

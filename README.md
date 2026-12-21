@@ -2,9 +2,11 @@
 
 Aplikacja webowa do liczenia wyników w darta. Działa na iPhonie i Androidzie, także offline.
 
-## Co umie (v0.3)
+## Co umie (v0.4)
 - Gracze i ich statystyki: średnia z 3 lotek, pierwsze 9, 180/140+/100+, najwyższy finisz, najlepszy leg, forma, najczęstsze sumy.
 - Gry 501 / 301 / 101, sety i legi, kończenie na double (lub bez).
+- **Shanghai** (1–7 albo 1–20): wpisujesz każdą lotkę (pudło / S / D / T), SHANGHAI wykrywany automatycznie.
+- **Trening double – dookoła tarczy**: D1 → D20 → Bull, wynik to liczba lotek; statystyka skuteczności na każdy double.
 - Wpisywanie sumy z klawiatury albo jednym tapem z szybkich przycisków. Przyciski uczą się najczęstszych sum gracza.
 - Podgląd przed zatwierdzeniem: po wpisaniu sumy widać, ile zostanie (albo „FURA” / „KONIEC LEGA”).
 - Przycisk **POZOSTAŁO**: wpisz, ile zostało (np. 32), a aplikacja sama policzy rzuconą sumę.

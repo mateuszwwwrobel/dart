@@ -1,6 +1,6 @@
 // Service worker: aplikacja działa offline. Zmień VERSION przy każdej aktualizacji plików.
-const VERSION = 'dart-v0.3.0';
-const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest',
+const VERSION = 'dart-v0.4.0';
+const FILES = ['./', 'index.html', 'app.js', 'modes.js', 'style.css', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

@@ -1,6 +1,6 @@
 'use strict';
 /* Dart – licznik wyników (PWA). Dane w localStorage tego telefonu. */
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.4.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,7 +12,7 @@ const DB_KEY = 'dart.v1';
 const defaultDb = () => ({
   version: 1, players: [], matches: [], current: null,
   settings: { tts: true },
-  lastSetup: { start: 501, setsToWin: 1, legsToWin: 3, doubleOut: true, players: [] },
+  lastSetup: { mode: 'x01', start: 501, setsToWin: 1, legsToWin: 3, doubleOut: true, shRounds: 7, players: [] },
 });
 let db;
 function loadDb() {
@@ -170,6 +170,7 @@ function noScore() {
 
 function undo() {
   const m = db.current; if (!m) return;
+  if (!isX01(m)) return undoDart(m);
   if (m.finished) {
     m.finished = false; m.winner = null; delete m.end;
     db.matches = db.matches.filter(x => x.id !== m.id);
@@ -220,7 +221,7 @@ function finalize(st) {
 }
 function playerStats(pid) {
   const st = emptyStats();
-  for (const m of db.matches) { const pi = m.players.indexOf(pid); if (pi >= 0) accum(st, m, pi); }
+  for (const m of db.matches) { if (!isX01(m)) continue; const pi = m.players.indexOf(pid); if (pi >= 0) accum(st, m, pi); }
   return finalize(st);
 }
 const matchStats = (m, pi) => finalize(accum(emptyStats(), m, pi));
@@ -230,7 +231,7 @@ const QUICK_DEFAULT = [26, 41, 45, 60, 81, 85, 100, 140, 121, 180, 66, 95];
 function quickScores(pid) {
   const freq = {};
   const add = m => {
-    const pi = m.players.indexOf(pid); if (pi < 0) return;
+    const pi = m.players.indexOf(pid); if (pi < 0 || !isX01(m)) return;
     for (const l of m.legs) for (const t of l.turns) if (t.p === pi && !t.bust && t.raw > 0) freq[t.raw] = (freq[t.raw] || 0) + 1;
   };
   db.matches.forEach(add);
@@ -297,7 +298,7 @@ function renderHome() {
   $('#view-home').innerHTML = `
     <h1>🎯 Dart</h1>
     ${cur ? `<div class="card resume"><div><b>${cur.finished ? 'Ostatnia gra' : 'Gra w toku'}</b><br>
-      <small>${cur.start} · ${cur.players.map(id => esc(pName(id))).join(' vs ')}</small></div>
+      <small>${modeLabel(cur)} · ${cur.players.map(id => esc(pName(id))).join(' vs ')}</small></div>
       <button class="btn primary" data-a="resume">${cur.finished ? 'Wynik' : 'Kontynuuj'}</button></div>` : ''}
     <h2>Gracze <small>– kolejność dotknięć = kolejność rzucania</small></h2>
     <div class="chips">${db.players.map(p => {
@@ -306,11 +307,17 @@ function renderHome() {
     }).join('') || '<small>Dodaj pierwszego gracza ↓</small>'}</div>
     <form class="add" data-form="addPlayer"><input name="pname" placeholder="Nowy gracz" maxlength="20" autocomplete="off"><button class="btn">Dodaj</button></form>
     <h2>Rodzaj gry</h2>
-    <div class="seg">${[501, 301, 101].map(v => `<button class="${s.start === v ? 'on' : ''}" data-a="startval" data-v="${v}">${v}</button>`).join('')}</div>
-    <div class="seg"><button disabled>Shanghai – wkrótce</button><button disabled>Trening double – wkrótce</button></div>
+    <div class="seg">${[501, 301, 101].map(v => `<button class="${s.mode === 'x01' && s.start === v ? 'on' : ''}" data-a="startval" data-v="${v}">${v}</button>`).join('')}</div>
+    <div class="seg"><button class="${s.mode === 'shanghai' ? 'on' : ''}" data-a="mode" data-v="shanghai">Shanghai</button><button class="${s.mode === 'doubles' ? 'on' : ''}" data-a="mode" data-v="doubles">Trening double</button></div>
+    ${s.mode === 'x01' ? `
     <div class="opt"><span>Sety do wygrania</span>${stepper('setsToWin', s.setsToWin)}</div>
     <div class="opt"><span>${s.setsToWin > 1 ? 'Legi do wygrania seta' : 'Legi do wygrania'}</span>${stepper('legsToWin', s.legsToWin)}</div>
-    <label class="opt"><span>Kończenie na double</span><input type="checkbox" data-a="dout" ${s.doubleOut ? 'checked' : ''}></label>
+    <label class="opt"><span>Kończenie na double</span><input type="checkbox" data-a="dout" ${s.doubleOut ? 'checked' : ''}></label>` : ''}
+    ${s.mode === 'shanghai' ? `
+    <div class="opt"><span>Liczba rund</span><div class="seg mini">${[7, 20].map(v => `<button class="${s.shRounds === v ? 'on' : ''}" data-a="shr" data-v="${v}">1–${v}</button>`).join('')}</div></div>
+    <div class="note">W rundzie N liczą się tylko trafienia w N: single = N, double = 2×N, triple = 3×N. Single + double + triple w jednej rundzie = <b>SHANGHAI</b> i natychmiastowa wygrana. Wpisujesz każdą lotkę: pudło / S / D / T.</div>` : ''}
+    ${s.mode === 'doubles' ? `
+    <div class="note">Dookoła tarczy: D1 → D2 → … → D20 → Bull. Rzucasz w dany double, aż trafisz – potem następny. Wynik to liczba zużytych lotek. Przy kilku graczach rzucacie na zmianę po 3 lotki.</div>` : ''}
     <button class="btn primary wide" data-a="go" ${s.players.length ? '' : 'disabled'}>Start</button>`;
 }
 function addPlayer(name) {
@@ -325,13 +332,14 @@ function startGame() {
   const s = db.lastSetup;
   if (!s.players.length) return;
   if (db.current && !db.current.finished && !confirm('Przerwać bieżącą grę? Nie zostanie zapisana.')) return;
-  db.current = newMatch(s); inputBuf = ''; save(); show('game');
+  db.current = s.mode === 'x01' ? newMatch(s) : newModeMatch(s); inputBuf = ''; save(); show('game');
 }
 
 /* ================= EKRAN: GRA ================= */
 function renderGame() {
   const m = db.current;
   if (!m) return show('home');
+  if (!isX01(m)) return renderDartMode(m);
   const leg = curLeg(m), n = m.players.length, act = m.finished ? -1 : activePlayer(m);
   const fmt = (m.setsToWin > 1 ? `Set ${leg.set} · ` : '') + `Leg ${leg.leg}`;
   const target = m.setsToWin > 1 ? `do ${m.setsToWin} setów, ${m.legsToWin} legów` : `do ${m.legsToWin} legów`;
@@ -422,14 +430,20 @@ function gameMenu() {
 }
 function endGame(keep) {
   const m = db.current;
-  if (keep && m && m.legs.some(l => l.turns.length)) { m.abandoned = true; db.matches.push(JSON.parse(JSON.stringify(m))); }
+  if (keep && m && hasTurns(m)) { m.abandoned = true; db.matches.push(JSON.parse(JSON.stringify(m))); }
   db.current = null; save(); closeModal(); show('home');
 }
 function rematch() {
   const m = db.current;
   const players = m.players.slice(1).concat(m.players[0]); // kolejny gracz zaczyna
-  db.lastSetup = { start: m.start, setsToWin: m.setsToWin, legsToWin: m.legsToWin, doubleOut: m.doubleOut, players };
-  db.current = newMatch(db.lastSetup); inputBuf = ''; save(); render();
+  if (!isX01(m)) {
+    db.lastSetup = Object.assign(db.lastSetup, { mode: m.mode, shRounds: m.rounds || db.lastSetup.shRounds, players });
+    db.current = newModeMatch(db.lastSetup);
+  } else {
+    db.lastSetup = Object.assign(db.lastSetup, { mode: 'x01', start: m.start, setsToWin: m.setsToWin, legsToWin: m.legsToWin, doubleOut: m.doubleOut, players });
+    db.current = newMatch(db.lastSetup);
+  }
+  inputBuf = ''; save(); render();
 }
 
 /* ================= EKRAN: GRACZE ================= */
@@ -464,7 +478,7 @@ function renderStats() {
   const recent = st.form.slice(-10).reverse();
   el.innerHTML = `<h1>Statystyki</h1>
     <div class="chips" style="margin-top:12px">${db.players.map(p => `<button class="chip ${p.id === statsPid ? 'on' : ''}" data-a="openstats" data-id="${p.id}">${esc(p.name)}</button>`).join('')}</div>
-    <h2>Ogólne</h2>
+    <h2>X01</h2>
     <div class="tiles">
       ${tile(fx(st.avg), 'średnia (3 lotki)', 1)}${tile(fx(st.f9), 'pierwsze 9', 1)}${tile(st.matches ? Math.round(st.won / st.matches * 100) + '%' : '–', 'wygrane mecze')}
       ${tile(`${st.won}/${st.matches}`, 'mecze W/R')}${tile(`${st.legsWon}/${st.legs}`, 'legi W/R')}${tile(st.bestLeg || '–', 'najlepszy leg 501 (lotki)')}
@@ -474,7 +488,8 @@ function renderStats() {
     <h2>Forma (średnia w meczach)</h2>${spark(st.form)}
     <h2>Najczęstsze sumy</h2>
     <div class="freq">${freq.map(([v, c]) => `<span>${v} <i>×${c}</i></span>`).join('') || '<small>Brak danych</small>'}</div>
-    <h2>Ostatnie mecze</h2>
+    ${modeStatsHtml(statsPid, tile)}
+    <h2>Ostatnie mecze X01</h2>
     <div class="list">${recent.map(f => {
       const m = f.m, others = m.players.filter(id => id !== statsPid).map(id => esc(pName(id))).join(', ') || 'trening solo';
       const res = m.abandoned ? '<span class="mut">przerw.</span>' : f.won ? '<span class="res-w">W</span>' : (m.players.length > 1 ? '<span class="res-l">P</span>' : '<span class="res-w">✓</span>');
@@ -528,7 +543,11 @@ document.addEventListener('click', e => {
   const a = el.dataset.a, d = el.dataset, s = db.lastSetup;
   switch (a) {
     case 'pick': { const i = s.players.indexOf(d.id); i >= 0 ? s.players.splice(i, 1) : s.players.push(d.id); save(); renderHome(); break; }
-    case 'startval': s.start = +d.v; save(); renderHome(); break;
+    case 'startval': s.start = +d.v; s.mode = 'x01'; save(); renderHome(); break;
+    case 'mode': s.mode = d.v; save(); renderHome(); break;
+    case 'shr': s.shRounds = +d.v; save(); renderHome(); break;
+    case 'sh': shDart(+d.v); break;
+    case 'dbl': dblDart(+d.v); break;
     case 'step': s[d.k] = Math.max(1, Math.min(d.k === 'setsToWin' ? 9 : 11, s[d.k] + +d.d)); save(); renderHome(); break;
     case 'go': startGame(); break;
     case 'resume': show('game'); break;
@@ -589,6 +608,7 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('keydown', e => {
   if (view !== 'game' || e.target.tagName === 'INPUT') return;
+  if (db.current && !isX01(db.current)) return dartModeKey(db.current, e.key);
   if (/^\d$/.test(e.key)) padKey(e.key);
   else if (e.key === 'Backspace') padKey('del');
   else if (e.key === 'Enter') padKey('ok');
