@@ -1,6 +1,6 @@
 'use strict';
 /* Dart – licznik wyników (PWA). Dane w localStorage tego telefonu. */
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.3.0';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -339,11 +339,14 @@ function renderGame() {
     const rem = remaining(m, leg, i), ts = leg.turns.filter(t => t.p === i), last = ts[ts.length - 1];
     const ms = matchStats(m, i), route = m.doubleOut && !m.finished ? checkoutRoute(rem) : null;
     const dl = ts.reduce((a, t) => a + t.darts, 0);
+    const legAvg = dl ? ts.reduce((a, t) => a + t.score, 0) / dl * 3 : 0;
+    const lastTxt = last ? (last.bust ? (last.raw ? `fura (${last.raw})` : 'fura') : `ost. ${last.raw}`) : '—';
+    const won = m.setsToWin > 1 ? `S ${setsWon(m, i)} · L ${legsWonInSet(m, leg.set, i)}` : `Legi ${legsWonInSet(m, leg.set, i)}`;
     return `<div class="pc ${i === act ? 'act' : ''}">
       <div class="pn">${esc(pName(pid))}${leg.starter === i ? '<i class="st" title="zaczynał lega"></i>' : ''}</div>
       <div class="rem">${rem}</div>
-      <div class="meta">${m.setsToWin > 1 ? `Sety ${setsWon(m, i)} · ` : ''}Legi ${legsWonInSet(m, leg.set, i)} · ⌀ ${fx(ms.avg)}</div>
-      <div class="meta">${last ? (last.bust ? (last.raw ? `fura (${last.raw})` : 'fura') : `ostatnio ${last.raw}`) : '—'} · lotki ${dl}</div>
+      <div class="avg" title="średnia meczu / średnia tego lega">⌀ ${fx(ms.avg, 2)} <span>/ ${dl ? fx(legAvg, 2) : '–'}</span></div>
+      <div class="meta">${won} · ${lastTxt} · lotki ${dl}</div>
       ${route ? `<div class="co">${route.join(' · ')}</div>` : ''}
     </div>`;
   }).join('');
@@ -369,11 +372,14 @@ function renderGame() {
         <button class="noscore" data-a="noscore" ${canBust ? '' : 'disabled'}>NO<br>SCORE</button>
       </div>
       <div class="quick">${q.map(v => `<button data-a="q" data-v="${v}">${v}</button>`).join('')}</div>
-      <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-a="k" data-k="${k}">${k}</button>`).join('')}
-        <button class="del" data-a="k" data-k="del">⌫</button><button data-a="k" data-k="0">0</button><button class="ok" data-a="k" data-k="ok">OK</button></div>`;
+      <div class="pad">${[1, 2, 3, 'del', 4, 5, 6, 'rem', 7, 8, 9, 'ok', 0].map(k =>
+        k === 'del' ? '<button class="del" data-a="k" data-k="del">⌫</button>'
+        : k === 'rem' ? '<button class="remk" data-a="k" data-k="rem">POZO&shy;STAŁO</button>'
+        : k === 'ok' ? '<button class="ok" data-a="k" data-k="ok">OK</button>'
+        : `<button ${k === 0 ? 'class="zero" ' : ''}data-a="k" data-k="${k}">${k}</button>`).join('')}</div>`;
   }
   $('#view-game').innerHTML = `<div class="game">
-    <div class="gtop"><button data-a="leave">‹</button><div class="t">${m.start}${m.doubleOut ? ' DO' : ''} · ${fmt} · <small>${target}</small></div><button data-a="gmenu">⋯</button></div>
+    <div class="gtop"><button data-a="leave">‹</button><div class="t">${m.start}${m.doubleOut ? ' DO' : ''} · ${fmt} · <small>${target}</small></div><button data-a="mute" title="Lektor">${db.settings.tts ? '🔊' : '🔇'}</button><button data-a="gmenu">⋯</button></div>
     <div class="players ${n === 1 ? 'one' : ''} ${n > 2 ? 'many' : ''}">${cards}</div>
     ${bottom}</div>`;
   updDisp();
@@ -388,12 +394,23 @@ function updDisp() {
   else if (left < 0 || (m.doubleOut && left === 1) || (left === 0 && minDarts(s, m.doubleOut) === null)) { info = 'FURA'; cls = 'bust'; }
   else if (left === 0) { info = 'KONIEC LEGA'; cls = 'win'; }
   else info = `zostanie ${left}`;
+  // podpowiedź dla przycisku POZOSTAŁO: wpisana liczba jako to, co zostało
+  const thrown = remaining(m, curLeg(m), activePlayer(m)) - s;
+  const alt = thrown >= 0 && POSSIBLE.has(thrown) ? `<small>POZOSTAŁO ${s} → rzut ${thrown}</small>` : '';
   d.className = 'disp ' + cls;
-  d.innerHTML = `<b>${s}</b><span>${info}</span>`;
+  d.innerHTML = `<b>${s}</b><span>${info}</span>${alt}`;
 }
 function padKey(k) {
   if (k === 'del') inputBuf = inputBuf.slice(0, -1);
   else if (k === 'ok') { if (inputBuf === '') return; const v = +inputBuf; inputBuf = ''; updDisp(); submitScore(v); return; }
+  else if (k === 'rem') {
+    // wpisana liczba = ile zostało graczowi po rzucie; rzucona suma = obecnie pozostało - wpisana
+    if (inputBuf === '') { toast('Wpisz, ile zostało, i wciśnij POZOSTAŁO'); return; }
+    const m = db.current, r = +inputBuf, have = remaining(m, curLeg(m), activePlayer(m)), thrown = have - r;
+    if (thrown < 0) { toast(`Masz ${have} – nie może zostać więcej`); return; }
+    if (!POSSIBLE.has(thrown)) { toast(`To byłby rzut ${thrown} – takiej sumy nie da się rzucić`); return; }
+    inputBuf = ''; updDisp(); submitScore(thrown); return;
+  }
   else if (inputBuf.length < 3) inputBuf = (inputBuf === '0' ? '' : inputBuf) + k;
   updDisp();
 }
@@ -470,7 +487,7 @@ function renderSettings() {
   const s = db.settings;
   $('#view-settings').innerHTML = `<h1>Ustawienia</h1>
     <h2>Głos</h2>
-    <label class="opt"><span>Lektor<span class="desc">odczytuje rzuconą sumę, a gdy następnemu graczowi zostało 170 lub mniej: „Pozostało 124, Mateusz”</span></span><input type="checkbox" data-a="set-tts" ${s.tts ? 'checked' : ''}></label>
+    <label class="opt"><span>Głos (lektor)<span class="desc">można też włączać/wyłączać ikoną 🔊 w trakcie gry. Odczytuje rzuconą sumę, a gdy następnemu graczowi zostało 170 lub mniej: „Pozostało 124, Mateusz”</span></span><input type="checkbox" data-a="set-tts" ${s.tts ? 'checked' : ''}></label>
     <h2>Dane</h2>
     <div class="row"><button class="btn" data-a="export">⬇ Eksportuj kopię</button><button class="btn" data-a="import">⬆ Importuj</button></div>
     <input type="file" id="importFile" accept=".json,application/json" class="hidden">
@@ -519,6 +536,12 @@ document.addEventListener('click', e => {
     case 'q': inputBuf = ''; submitScore(+d.v); break;
     case 'undo': undo(); break;
     case 'noscore': noScore(); break;
+    case 'mute':
+      db.settings.tts = !db.settings.tts; save();
+      if (!db.settings.tts && window.speechSynthesis) speechSynthesis.cancel();
+      el.textContent = db.settings.tts ? '🔊' : '🔇';
+      toast(db.settings.tts ? 'Lektor włączony' : 'Lektor wyłączony');
+      break;
     case 'leave': show('home'); break;
     case 'gmenu': gameMenu(); break;
     case 'end-save': endGame(true); break;
@@ -571,6 +594,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter') padKey('ok');
   else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) undo();
   else if (e.key === 'n') noScore();
+  else if (e.key === 'p') padKey('rem');
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && !pendingDarts) closeModal(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view === 'game') wake(true); });
