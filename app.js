@@ -1,6 +1,6 @@
 'use strict';
 /* Dart – licznik wyników (PWA). Dane w localStorage tego telefonu. */
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.4.1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -477,7 +477,7 @@ function renderStats() {
   const freq = Object.entries(st.freq).sort((a, b) => b[1] - a[1]).slice(0, 10);
   const recent = st.form.slice(-10).reverse();
   el.innerHTML = `<h1>Statystyki</h1>
-    <div class="chips" style="margin-top:12px">${db.players.map(p => `<button class="chip ${p.id === statsPid ? 'on' : ''}" data-a="openstats" data-id="${p.id}">${esc(p.name)}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:.75rem">${db.players.map(p => `<button class="chip ${p.id === statsPid ? 'on' : ''}" data-a="openstats" data-id="${p.id}">${esc(p.name)}</button>`).join('')}</div>
     <h2>X01</h2>
     <div class="tiles">
       ${tile(fx(st.avg), 'średnia (3 lotki)', 1)}${tile(fx(st.f9), 'pierwsze 9', 1)}${tile(st.matches ? Math.round(st.won / st.matches * 100) + '%' : '–', 'wygrane mecze')}
@@ -507,8 +507,8 @@ function renderSettings() {
     <div class="row"><button class="btn" data-a="export">⬇ Eksportuj kopię</button><button class="btn" data-a="import">⬆ Importuj</button></div>
     <input type="file" id="importFile" accept=".json,application/json" class="hidden">
     <div class="note">Dane są zapisane tylko w tym telefonie. Rób co jakiś czas kopię – możesz ją też przenieść na drugi telefon.</div>
-    <div class="row" style="margin-top:16px"><button class="btn danger" data-a="wipe">Usuń wszystkie dane</button></div>
-    <p class="mut" style="margin-top:24px;font-size:12px">Dart v${APP_VERSION} · ${db.players.length} graczy · ${db.matches.length} meczów</p>`;
+    <div class="row" style="margin-top:1rem"><button class="btn danger" data-a="wipe">Usuń wszystkie dane</button></div>
+    <p class="mut" style="margin-top:1.5rem;font-size:.75rem">Dart v${APP_VERSION} · ${db.players.length} graczy · ${db.matches.length} meczów</p>`;
 }
 async function exportData() {
   const name = `dart-kopia-${new Date().toISOString().slice(0, 10)}.json`;
