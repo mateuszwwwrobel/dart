@@ -1,6 +1,6 @@
 'use strict';
 /* Dart – licznik wyników (PWA). Dane w localStorage tego telefonu. */
-const APP_VERSION = '0.4.1';
+const APP_VERSION = '0.4.2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -154,7 +154,11 @@ function commit(m, t) {
   else say.push(t.raw === 0 ? 'Zero.' : `${t.raw}.`);
   if (!m.finished) {
     const np = activePlayer(m), nr = remaining(m, curLeg(m), np);
-    if (nr <= 170) say.push(`Pozostało ${nr}, ${pName(m.players[np])}.`);
+    if (nr <= 170) {
+      say.push(`Pozostało ${nr}, ${pName(m.players[np])}.`);
+      const route = m.doubleOut ? checkoutRoute(nr) : null;
+      if (route) { const r = routeSpeech(route); say.push(r[0].toUpperCase() + r.slice(1) + '.'); }
+    }
   }
   speak(say.join(' '));
 }
@@ -227,7 +231,7 @@ function playerStats(pid) {
 const matchStats = (m, pi) => finalize(accum(emptyStats(), m, pi));
 
 // Szybkie przyciski: najczęstsze sumy gracza + typowe wartości
-const QUICK_DEFAULT = [26, 41, 45, 60, 81, 85, 100, 140, 121, 180, 66, 95];
+const QUICK_DEFAULT = [41, 45, 60, 81, 85, 100, 140, 121, 180, 66, 95];
 function quickScores(pid) {
   const freq = {};
   const add = m => {
@@ -236,7 +240,8 @@ function quickScores(pid) {
   };
   db.matches.forEach(add);
   if (db.current && !db.matches.some(x => x.id === db.current.id)) add(db.current);
-  const top = Object.entries(freq).filter(e => e[1] >= 2).sort((a, b) => b[1] - a[1]).map(e => +e[0]).slice(0, 8);
+  // 26 zawsze jest najmniejszym przyciskiem; z historii brane są tylko sumy powyżej 26
+  const top = [26].concat(Object.entries(freq).filter(e => e[1] >= 2 && +e[0] > 26).sort((a, b) => b[1] - a[1]).map(e => +e[0]).slice(0, 7));
   for (const v of QUICK_DEFAULT) { if (top.length >= 8) break; if (!top.includes(v)) top.push(v); }
   return top.sort((a, b) => a - b);
 }
@@ -251,6 +256,8 @@ function speak(text) {
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
+// "T19" -> "triple 19", "D12" -> "double 12", "Bull" -> "bull"
+const routeSpeech = route => route.map(l => l === 'Bull' ? 'bull' : l[0] === 'T' ? 'triple ' + l.slice(1) : l[0] === 'D' ? 'double ' + l.slice(1) : l).join(', ');
 const buzz = p => { if (navigator.vibrate) navigator.vibrate(p); };
 
 /* ================= UI: narzędzia ================= */
@@ -502,7 +509,7 @@ function renderSettings() {
   const s = db.settings;
   $('#view-settings').innerHTML = `<h1>Ustawienia</h1>
     <h2>Głos</h2>
-    <label class="opt"><span>Głos (lektor)<span class="desc">można też włączać/wyłączać ikoną 🔊 w trakcie gry. Odczytuje rzuconą sumę, a gdy następnemu graczowi zostało 170 lub mniej: „Pozostało 124, Mateusz”</span></span><input type="checkbox" data-a="set-tts" ${s.tts ? 'checked' : ''}></label>
+    <label class="opt"><span>Głos (lektor)<span class="desc">można też włączać/wyłączać ikoną 🔊 w trakcie gry. Odczytuje rzuconą sumę, a gdy następnemu graczowi zostało 170 lub mniej – także zakończenie: „Pozostało 81, Mateusz. Triple 19, double 12.”</span></span><input type="checkbox" data-a="set-tts" ${s.tts ? 'checked' : ''}></label>
     <h2>Dane</h2>
     <div class="row"><button class="btn" data-a="export">⬇ Eksportuj kopię</button><button class="btn" data-a="import">⬆ Importuj</button></div>
     <input type="file" id="importFile" accept=".json,application/json" class="hidden">
